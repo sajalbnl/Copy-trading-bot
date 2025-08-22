@@ -15,5 +15,4 @@ export async function initializeTelegramSubscriptions() {
     )`;
 
   await db.query(query, QueryType.CREATE);
-  console.log("Telegram subscriptions table initialized");
 }

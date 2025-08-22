@@ -5,6 +5,7 @@ import logger from "morgan";
 import config from "./config";
 import { cronScheduler } from "./jobs";
 import { hyperliquidConnection, telegramHelper } from "./lib";
+import "./lib/redis";
 import { setupMiddlewares } from "./middlewares";
 import { setupRoutes } from "./routes";
 import { seed } from "./seeders";

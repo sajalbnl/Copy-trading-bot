@@ -7,6 +7,12 @@ const config = {
   port: process.env.PORT || 3000,
   env: process.env.NODE_ENV,
 
+  redis: {
+    host: process.env.REDIS_HOST,
+    port: +process.env.REDIS_PORT,
+    password: process.env.REDIS_PASSWORD,
+  },
+
   db: {
     writerHost: process.env.DB_HOST_WRITER || process.env.DB_HOST,
     readerHost: process.env.DB_HOST_READER || process.env.DB_HOST,

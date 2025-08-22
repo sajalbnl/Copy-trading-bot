@@ -3,22 +3,29 @@ import {
   IHyperliquidAssetCtx,
   IHyperliquidMetaUniverse,
   IHyperliquidPerpAccountPosition,
+  IHyperliquidPerpAccountSummary,
+  IHyperliquidSpotStateBalance,
 } from "../../types";
 import { telegramSubscriptionService } from "./TelegramSubscriptionService";
-
-interface PositionKey {
-  user: string;
-  coin: string;
-}
 
 interface PositionState {
   position: IHyperliquidPerpAccountPosition;
   lastUpdateTime: number;
 }
 
+interface UserAccountSummary {
+  perpSummary: IHyperliquidPerpAccountSummary | null;
+  spotSummary: {
+    balances: IHyperliquidSpotStateBalance[];
+    totalValue: number;
+  } | null;
+  lastUpdateTime: number;
+}
+
 class Watcher {
   private assetCtxsByCoin: Map<string, { markPx: string; midPx: string }>;
   private userToPositions: Map<string, IHyperliquidPerpAccountPosition[]>;
+  private userAccountSummaries: Map<string, UserAccountSummary>;
   private previousPositions: Map<string, PositionState>; // key: `${user}-${coin}`
   private warnedPositions: Set<string>;
   private lastUpdateTime: number;
@@ -27,6 +34,7 @@ class Watcher {
   public async init() {
     this.assetCtxsByCoin = new Map<string, { markPx: string; midPx: string }>();
     this.userToPositions = new Map<string, IHyperliquidPerpAccountPosition[]>();
+    this.userAccountSummaries = new Map<string, UserAccountSummary>();
     this.previousPositions = new Map<string, PositionState>();
     this.warnedPositions = new Set<string>();
     this.lastUpdateTime = 0;
@@ -55,6 +63,38 @@ class Watcher {
 
   public getPositions(user: string): IHyperliquidPerpAccountPosition[] {
     return this.userToPositions.get(user) || [];
+  }
+
+  public getAccountSummary(user: string): UserAccountSummary | null {
+    return this.userAccountSummaries.get(user) || null;
+  }
+
+  public async updateUserAccountSummary(
+    user: string,
+    perpSummary: IHyperliquidPerpAccountSummary | null,
+    spotBalances: IHyperliquidSpotStateBalance[] | null
+  ) {
+    const currentTime = Date.now();
+
+    // Calculate spot total value if balances are provided
+    let spotTotalValue = 0;
+    if (spotBalances) {
+      spotTotalValue = spotBalances.reduce((total, balance) => {
+        const balanceValue = parseFloat(balance.total);
+        return total + balanceValue;
+      }, 0);
+    }
+
+    this.userAccountSummaries.set(user, {
+      perpSummary,
+      spotSummary: spotBalances
+        ? {
+            balances: spotBalances,
+            totalValue: spotTotalValue,
+          }
+        : null,
+      lastUpdateTime: currentTime,
+    });
   }
 
   public async updateUserPositions(
@@ -162,8 +202,6 @@ class Watcher {
     user: string,
     position: IHyperliquidPerpAccountPosition
   ): Promise<void> {
-    console.log("onPositionOpen", user, position);
-
     try {
       const subscribedChatIds =
         await telegramSubscriptionService.getSubscriptionsByAddress(user);

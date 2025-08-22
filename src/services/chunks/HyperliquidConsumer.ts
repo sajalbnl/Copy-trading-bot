@@ -5,6 +5,11 @@ import { watcher } from "./Watcher";
 class HyperliquidConsumer {
   public async handleWebData2Channel(message: IHyperliquidWebData2) {
     // Update asset contexts for price data
+
+    console.log(message.clearinghouseState.crossMarginSummary.accountValue);
+    console.log(message.spotState);
+
+    console.log(message.clearinghouseState);
     if (message.assetCtxs && message.assetCtxs.length > 0) {
       await watcher.updateAssetCtxs(
         message.assetCtxs,

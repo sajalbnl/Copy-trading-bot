@@ -126,12 +126,37 @@ class TelegramHelper {
       const positions = watcher.getPositions(address);
 
       if (positions.length === 0) {
+        // Calculate net worth even for users with no positions
+        const accountSummary = watcher.getAccountSummary(address);
+        let netWorthText = "";
+
+        if (accountSummary) {
+          let totalNetWorth = 0;
+
+          // Add perp account value
+          if (accountSummary.perpSummary) {
+            const perpAccountValue = parseFloat(
+              accountSummary.perpSummary.marginSummary.accountValue
+            );
+            totalNetWorth += perpAccountValue;
+          }
+
+          // Add spot account value
+          if (accountSummary.spotSummary) {
+            totalNetWorth += accountSummary.spotSummary.totalValue;
+          }
+
+          if (totalNetWorth > 0) {
+            netWorthText = `\nNet Worth: $${totalNetWorth.toFixed(2)}`;
+          }
+        }
+
         const message = `
-📊 <b>Positions for ${address}</b>
+<b>Positions Overview:</b>
 
 ❌ <b>No active positions</b>
 
-This address currently has no open positions.
+This address currently has no open positions.${netWorthText}
 
 <i>Use the button below to go back to your tracking dashboard.</i>
         `.trim();
@@ -146,9 +171,16 @@ This address currently has no open positions.
         return;
       }
 
+      // Sort positions by value (highest first)
+      const sortedPositions = positions.sort((a, b) => {
+        const valueA = parseFloat(a.position.positionValue);
+        const valueB = parseFloat(b.position.positionValue);
+        return valueB - valueA;
+      });
+
       let positionsText = "";
-      for (let i = 0; i < positions.length; i++) {
-        const pos = positions[i];
+      for (let i = 0; i < sortedPositions.length; i++) {
+        const pos = sortedPositions[i];
         const size = parseFloat(pos.position.szi);
         const entryPrice = parseFloat(pos.position.entryPx);
         const liquidationPrice = parseFloat(pos.position.liquidationPx || "0");
@@ -157,26 +189,51 @@ This address currently has no open positions.
         const leverage = pos.position.leverage.value;
 
         const direction = size > 0 ? "LONG" : "SHORT";
-        const pnlColor = unrealizedPnl >= 0 ? "🟢" : "🔴";
         const pnlSign = unrealizedPnl >= 0 ? "+" : "";
 
+        // Calculate percentage change
+        const percentageChange =
+          positionValue > 0 ? (unrealizedPnl / positionValue) * 100 : 0;
+
         positionsText += `
-<b>${i + 1}. ${pos.position.coin} ${direction}</b>
-   Size: ${Math.abs(size).toFixed(4)}
-   Entry: $${entryPrice.toFixed(4)}
-   ${liquidationPrice > 0 ? `Liq: $${liquidationPrice.toFixed(4)}` : ""}
-   Value: $${positionValue.toFixed(2)}
-   Leverage: ${leverage.toFixed(1)}x
-   PnL: ${pnlColor} ${pnlSign}$${unrealizedPnl.toFixed(2)}
+<b>${i + 1}. ${pos.position.coin} ${direction} (${leverage}x)</b>
+Profit: ${pnlSign}${percentageChange.toFixed(
+          2
+        )}% / ${pnlSign}$${unrealizedPnl.toFixed(4)}
+Value: $${positionValue.toFixed(2)}
+Liq: $${liquidationPrice.toFixed(4)}
         `;
       }
 
+      // Calculate net worth
+      const accountSummary = watcher.getAccountSummary(address);
+      let netWorthText = "";
+
+      if (accountSummary) {
+        let totalNetWorth = 0;
+
+        // Add perp account value
+        if (accountSummary.perpSummary) {
+          const perpAccountValue = parseFloat(
+            accountSummary.perpSummary.marginSummary.accountValue
+          );
+          totalNetWorth += perpAccountValue;
+        }
+
+        // Add spot account value
+        if (accountSummary.spotSummary) {
+          totalNetWorth += accountSummary.spotSummary.totalValue;
+        }
+
+        if (totalNetWorth > 0) {
+          netWorthText = `\nNet Worth: $${totalNetWorth.toFixed(2)}`;
+        }
+      }
+
       const message = `
-📊 <b>Positions for ${address}</b>
+<b>Positions Overview:</b>
 
-<b>Total Positions:</b> ${positions.length}
-
-${positionsText}
+${positionsText}${netWorthText}
 
 <i>Use the button below to go back to your tracking dashboard.</i>
       `.trim();
