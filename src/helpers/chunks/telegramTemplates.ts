@@ -2,21 +2,19 @@ export const telegramTemplates = {
   welcome: `
 🤖 <b>Welcome to HyperSignal Bot!</b>
 
-I can help you monitor Hyperliquid positions and send alerts for:
-• 🚨 Liquidation warnings
+I’ll help you track your Hyperliquid positions so you don’t get rekt:
+• 🚨 Liquidation warnings (avoid getting sent to Valhalla)
 • 📈 Position opens
 • 📊 Position updates
 • ❌ Position closes
 
 <b>Available commands:</b>
-• /start - Show this menu
-• /help - Show all available commands
-• /status - Check your tracking addresses
-• /link - Link a new address to track
-• /unlink - Remove all your subscriptions
+• /link - Add an address to track
+• /status - View your tracked addresses
+• /unlink - Remove all addresses
+• /help - Show all commands
 
-<b>To get started:</b>
-Use /link to add wallet addresses you want to track.
+👉 <b>To get started:</b> Send /link and ape in with your wallet.
   `.trim(),
 
   help: `
@@ -32,10 +30,10 @@ Use /link to add wallet addresses you want to track.
 <b>How it works:</b>
 1. Use /link to add wallet addresses you want to track
 2. I'll monitor those addresses and send you alerts for:
-   • Liquidation warnings (when positions are at risk)
-   • Position opens (when new positions are opened)
-   • Position updates (when existing positions are modified)
-   • Position closes (when positions are closed)
+   • 🚨 Liquidation warnings
+   • 📈 Position opens
+   • 📊 Position updates
+   • ❌ Position closes
 3. Use /status to check your tracked addresses anytime
 4. You can track multiple addresses
 
@@ -70,7 +68,7 @@ You're not tracking any addresses yet.
     }
 
     const addressesList = addresses
-      .map((addr) => `<code>${addr}</code>`)
+      .map((addr, i) => `${i + 1}. <code>${addr}</code>`)
       .join("\n");
 
     return `
@@ -178,16 +176,13 @@ Please send me the wallet address (0x...) you want to track.
 <b>User:</b> <code>${userAddress}</code>
 <b>Position:</b> ${direction} ${position.coin}
 <b>Size:</b> ${size.toFixed(4)}
-<b>Entry Price:</b> $${entryPrice.toFixed(4)}
-<b>Current Price:</b> $${context.currentPrice.toFixed(4)}
-<b>Liquidation Price:</b> $${context.liquidationPrice.toFixed(4)}
-<b>Price Buffer:</b> $${context.priceBuffer.toFixed(4)}
-<b>Buffer Consumed:</b> ${context.bufferConsumedPercent.toFixed(1)}%
+<b>Entry:</b> $${entryPrice.toFixed(2)}
+<b>Current:</b> $${context.currentPrice.toFixed(2)}
+<b>Liq. Price:</b> $${context.liquidationPrice.toFixed(2)}
 
-⚠️ <b>This position is at high risk of liquidation!</b>
-
-<i>Please take immediate action to prevent liquidation.</i>
-    `.trim();
+⚠️ <b>This position is about to get rekt!</b>
+<i>Add margin or pray to the trading gods 🙏</i>
+`.trim();
   },
 
   positionOpen: (
@@ -269,10 +264,62 @@ Please send me the wallet address (0x...) you want to track.
 
 <b>User:</b> <code>${userAddress}</code>
 <b>Position:</b> ${direction} ${position.coin}
-<b>Size:</b> ${Math.abs(size).toFixed(4)}
-<b>Entry Price:</b> $${entryPrice.toFixed(4)}
+<b>Size:</b> ${size.toFixed(4)}
+<b>Entry:</b> $${entryPrice.toFixed(2)}
 
-<i>Position has been closed.</i>
+<i>${direction === "LONG" ? "Hopefully not top-ticked 🤞" : "Covered before rekt, nice."}</i>
+    `.trim();
+  },
+
+  priceAlert: (
+    coin: string,
+    changePercent: number,
+    currentPrice: number
+  ) => {
+    const direction = changePercent > 0 ? "📈 Pump Alert!" : "📉 Dump Alert!";
+    return `
+${direction}
+
+<b>${coin}</b> moved ${changePercent > 0 ? "+" : ""}${changePercent.toFixed(2)}% 
+Current Price: $${currentPrice.toFixed(2)}
+
+<i>${changePercent > 0 ? "Up only vibes 🚀" : "Brace for impact 💀"}</i>
+    `.trim();
+  },
+
+  whaleAlert: (
+    action: "bought" | "sold" | "deposited" | "withdrew",
+    coin: string,
+    amountUSD: number,
+    amountCoin: number,
+    whaleAddress: string
+  ) => {
+    const emoji =
+      action === "bought"
+        ? "🐋🟢"
+        : action === "sold"
+        ? "🐋🔴"
+        : action === "deposited"
+        ? "🏦"
+        : "💸";
+
+    return `
+${emoji} <b>Whale Alert!</b>
+
+Address: <code>${whaleAddress}</code>
+Action: ${action.toUpperCase()}
+Coin: ${coin}
+Amount: ${amountCoin.toFixed(2)} ${coin} (~$${amountUSD.toLocaleString()})
+
+<i>${
+      action === "bought"
+        ? "Whale loading up, bullish vibes 🌊"
+        : action === "sold"
+        ? "Dump it on the plebs 😭"
+        : action === "deposited"
+        ? "Possible sell pressure incoming 👀"
+        : "Whale withdrew, bullish signal? 🐳"
+    }</i>
     `.trim();
   },
 
