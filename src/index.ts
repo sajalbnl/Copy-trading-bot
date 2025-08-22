@@ -47,6 +47,7 @@ app.use(cookieParser());
   if (config.telegram.botToken) {
     const webhookUrl = `${config.baseUrl}/telegram/webhook`;
     await telegramHelper.setWebhook(webhookUrl);
+    await telegramHelper.setBotCommands();
   }
 })();
 

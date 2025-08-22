@@ -28,7 +28,7 @@ class HyperliquidConsumer {
       await watcher.updateUserAccountSummary(
         ethers.getAddress(message.user),
         message.clearinghouseState,
-        message.spotState.balances
+        message?.spotState?.balances
       );
     }
   }

@@ -24,6 +24,55 @@ class TelegramHelper {
     this.baseUrl = `${config.telegram.baseUrl}/bot${this.botToken}`;
   }
 
+  public async setBotCommands(): Promise<void> {
+    if (!this.botToken) {
+      console.warn("Telegram bot token not configured");
+      return;
+    }
+
+    try {
+      const commands = [
+        {
+          command: "start",
+          description: "Start the bot and get welcome message",
+        },
+        {
+          command: "help",
+          description: "Show help information and available commands",
+        },
+        {
+          command: "status",
+          description: "View your dashboard and linked addresses",
+        },
+        {
+          command: "link",
+          description: "Link your wallet address to track positions",
+        },
+        {
+          command: "cancel",
+          description: "Cancel any ongoing operation",
+        },
+      ];
+
+      const payload = {
+        commands: commands,
+      };
+
+      const response = await axios.post(
+        `${this.baseUrl}/setMyCommands`,
+        payload
+      );
+
+      if (response.status === 200) {
+        console.log("Bot commands set successfully");
+      } else {
+        console.error("Failed to set bot commands");
+      }
+    } catch (error) {
+      console.error("Error setting bot commands:", error);
+    }
+  }
+
   public async sendMessage(
     chatId: string,
     message: string,
@@ -138,7 +187,6 @@ class TelegramHelper {
     const userId = callbackQuery.from.id;
     const data = callbackQuery.data;
 
-    // Answer the callback query to remove loading state
     await this.answerCallbackQuery(callbackQuery.id);
 
     if (data.startsWith("view_positions:")) {
@@ -147,10 +195,8 @@ class TelegramHelper {
     } else if (data.startsWith("refresh_positions:")) {
       const address = data.replace("refresh_positions:", "");
       try {
-        // Generate updated message content
         const { message, replyMarkup } = this.generatePositionsMessage(address);
 
-        // Edit the existing message with updated content
         await this.editMessage(
           chatId,
           callbackQuery.message.message_id,
