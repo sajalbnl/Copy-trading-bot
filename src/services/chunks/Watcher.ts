@@ -2,17 +2,13 @@ import { ethers } from "ethers";
 import { telegramHelper } from "../../lib";
 import {
   IHyperliquidAssetCtx,
+  IHyperliquidFill,
   IHyperliquidMetaUniverse,
   IHyperliquidPerpAccountPosition,
   IHyperliquidPerpAccountSummary,
   IHyperliquidSpotStateBalance,
 } from "../../types";
 import { telegramSubscriptionService } from "./TelegramSubscriptionService";
-
-interface PositionState {
-  position: IHyperliquidPerpAccountPosition;
-  lastUpdateTime: number;
-}
 
 interface UserAccountSummary {
   perpSummary: IHyperliquidPerpAccountSummary | null;
@@ -27,7 +23,6 @@ class Watcher {
   private assetCtxsByCoin: Map<string, { markPx: string; midPx: string }>;
   private userToPositions: Map<string, IHyperliquidPerpAccountPosition[]>;
   private userAccountSummaries: Map<string, UserAccountSummary>;
-  private previousPositions: Map<string, PositionState>; // key: `${user}-${coin}`
   private warnedPositions: Set<string>;
   private lastUpdateTime: number;
   private static readonly LIQUIDATION_RISK_THRESHOLD_PERCENT = 90;
@@ -36,7 +31,6 @@ class Watcher {
     this.assetCtxsByCoin = new Map<string, { markPx: string; midPx: string }>();
     this.userToPositions = new Map<string, IHyperliquidPerpAccountPosition[]>();
     this.userAccountSummaries = new Map<string, UserAccountSummary>();
-    this.previousPositions = new Map<string, PositionState>();
     this.warnedPositions = new Set<string>();
     this.lastUpdateTime = 0;
   }
@@ -109,107 +103,101 @@ class Watcher {
     user: string,
     positions: IHyperliquidPerpAccountPosition[]
   ) {
-    const previousPositions = this.userToPositions.get(user) || [];
-
-    // Process position changes
-    await this.processPositionChanges(user, previousPositions, positions);
-
-    // Update current positions
+    // Update current positions without processing changes
+    // Position changes will be handled by fills channel instead
     this.userToPositions.set(user, positions);
 
     // Check for liquidation risks
     await this.checkUserPositionsForLiquidation(user);
   }
 
-  private async processPositionChanges(
+  public async processUserFills(
     user: string,
-    previousPositions: IHyperliquidPerpAccountPosition[],
-    currentPositions: IHyperliquidPerpAccountPosition[]
-  ) {
-    const currentTime = Date.now();
+    fills: IHyperliquidFill[]
+  ): Promise<void> {
+    if (!fills || fills.length === 0) return;
 
-    // Create maps for easy lookup
-    const previousPositionsMap = new Map<
-      string,
-      IHyperliquidPerpAccountPosition
-    >();
-    const currentPositionsMap = new Map<
-      string,
-      IHyperliquidPerpAccountPosition
-    >();
+    // Group fills by coin to process them together
+    const fillsByCoin = new Map<string, IHyperliquidFill[]>();
 
-    previousPositions.forEach((pos) => {
-      previousPositionsMap.set(pos.position.coin, pos);
-    });
-
-    currentPositions.forEach((pos) => {
-      currentPositionsMap.set(pos.position.coin, pos);
-    });
-
-    // Check for new positions (position opens)
-    for (const currentPos of currentPositions) {
-      const coin = currentPos.position.coin;
-      const previousPos = previousPositionsMap.get(coin);
-
-      if (!previousPos) {
-        // New position opened
-        await this.onPositionOpen(user, currentPos);
-      } else {
-        // Position exists, check for updates
-        await this.checkPositionUpdate(user, previousPos, currentPos);
+    for (const fill of fills) {
+      if (!fillsByCoin.has(fill.coin)) {
+        fillsByCoin.set(fill.coin, []);
       }
-
-      // Update previous position state
-      this.previousPositions.set(`${user}-${coin}`, {
-        position: currentPos,
-        lastUpdateTime: currentTime,
-      });
+      fillsByCoin.get(fill.coin)!.push(fill);
     }
 
-    // Check for closed positions
-    for (const previousPos of previousPositions) {
-      const coin = previousPos.position.coin;
-      const currentPos = currentPositionsMap.get(coin);
-
-      if (!currentPos) {
-        // Position closed
-        await this.onPositionClose(user, previousPos);
-        this.previousPositions.delete(`${user}-${coin}`);
-      }
+    // Process each coin's fills
+    for (const [coin, coinFills] of fillsByCoin) {
+      await this.processCoinFills(user, coin, coinFills);
     }
   }
 
-  private async checkPositionUpdate(
+  private async processCoinFills(
     user: string,
-    previousPos: IHyperliquidPerpAccountPosition,
-    currentPos: IHyperliquidPerpAccountPosition
-  ) {
-    const prevSize = parseFloat(previousPos.position.szi);
-    const currentSize = parseFloat(currentPos.position.szi);
-    const prevEntryPrice = parseFloat(previousPos.position.entryPx);
-    const currentEntryPrice = parseFloat(currentPos.position.entryPx);
+    coin: string,
+    fills: IHyperliquidFill[]
+  ): Promise<void> {
+    // Process each fill individually
+    for (const fill of fills) {
+      const size = parseFloat(fill.sz);
+      const price = parseFloat(fill.px);
+      const closedPnl = parseFloat(fill.closedPnl);
 
-    // Check if position size or entry price changed significantly
-    const sizeChange = currentSize - prevSize;
-    const entryPriceChange = currentEntryPrice - prevEntryPrice;
+      console.log(`Processing fill for ${user} - ${coin}:`);
+      console.log(`  Action: ${fill.dir}`);
+      console.log(`  Side: ${fill.side}`);
+      console.log(`  Size: ${size}`);
+      console.log(`  Price: ${price}`);
+      console.log(`  Closed PnL: ${closedPnl}`);
 
-    // Only send update if there's a meaningful change (e.g., > 1% change in size or > 0.1% change in entry price)
-    const sizeChangePercent = Math.abs(sizeChange / Math.abs(prevSize)) * 100;
-    const entryPriceChangePercent =
-      Math.abs(entryPriceChange / prevEntryPrice) * 100;
+      // Create position data from this fill
+      const positionData = {
+        coin: coin,
+        size: size.toString(),
+        entryPrice: price.toString(),
+      };
 
-    if (sizeChangePercent > 1 || entryPriceChangePercent > 0.1) {
-      await this.onPositionUpdate(user, currentPos, {
-        sizeChange: sizeChange.toString(),
-        entryPriceChange: entryPriceChange.toString(),
-      });
+      switch (fill.dir) {
+        case "Open Long":
+          await this.onPositionOpen(user, positionData);
+          break;
+        case "Open Short":
+          positionData.size = (parseFloat(positionData.size) * -1).toString();
+          await this.onPositionOpen(user, positionData);
+          break;
+
+        case "Close Long":
+          await this.onPositionClose(user, positionData, closedPnl);
+          break;
+        case "Close Short":
+          positionData.size = (parseFloat(positionData.size) * -1).toString();
+          await this.onPositionClose(user, positionData, closedPnl);
+          break;
+
+        default:
+          console.log(`  Other action detected: ${fill.dir}`);
+          await this.onPositionUpdate(user, positionData, {
+            sizeChange: size.toString(),
+            entryPriceChange: "0",
+            closedPnl: closedPnl,
+            action: fill.dir,
+          });
+          break;
+      }
     }
   }
 
   private async onPositionOpen(
     user: string,
-    position: IHyperliquidPerpAccountPosition
+    position: {
+      coin: string;
+      size: string;
+      entryPrice: string;
+    }
   ): Promise<void> {
+    console.log("onPositionOpen", user, position);
+
     try {
       const subscribedChatIds =
         await telegramSubscriptionService.getSubscriptionsByAddress(user);
@@ -220,11 +208,7 @@ class Watcher {
           const success = await telegramHelper.sendPositionOpenAlert(
             chatId,
             user,
-            {
-              coin: position.position.coin,
-              size: position.position.szi,
-              entryPrice: position.position.entryPx,
-            }
+            position
           );
 
           if (success) {
@@ -255,10 +239,16 @@ class Watcher {
 
   private async onPositionUpdate(
     user: string,
-    position: IHyperliquidPerpAccountPosition,
+    position: {
+      coin: string;
+      size: string;
+      entryPrice: string;
+    },
     changes: {
       sizeChange: string;
       entryPriceChange: string;
+      closedPnl?: number;
+      action?: string;
     }
   ): Promise<void> {
     console.log("onPositionUpdate", user, position, changes);
@@ -273,11 +263,7 @@ class Watcher {
           const success = await telegramHelper.sendPositionUpdateAlert(
             chatId,
             user,
-            {
-              coin: position.position.coin,
-              size: position.position.szi,
-              entryPrice: position.position.entryPx,
-            },
+            position,
             changes
           );
 
@@ -309,7 +295,12 @@ class Watcher {
 
   private async onPositionClose(
     user: string,
-    position: IHyperliquidPerpAccountPosition
+    position: {
+      coin: string;
+      size: string;
+      entryPrice: string;
+    },
+    closedPnl?: number
   ): Promise<void> {
     console.log("onPositionClose", user, position);
 
@@ -323,11 +314,8 @@ class Watcher {
           const success = await telegramHelper.sendPositionCloseAlert(
             chatId,
             user,
-            {
-              coin: position.position.coin,
-              size: position.position.szi,
-              entryPrice: position.position.entryPx,
-            }
+            position,
+            closedPnl
           );
 
           if (success) {

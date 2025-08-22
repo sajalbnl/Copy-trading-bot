@@ -219,6 +219,8 @@ Please send me the wallet address (0x...) you want to track.
     changes: {
       sizeChange: string;
       entryPriceChange: string;
+      closedPnl?: number;
+      action?: string;
     }
   ) => {
     const direction = parseFloat(position.size) > 0 ? "LONG" : "SHORT";
@@ -226,6 +228,20 @@ Please send me the wallet address (0x...) you want to track.
     const entryPrice = parseFloat(position.entryPrice);
     const sizeChange = parseFloat(changes.sizeChange);
     const entryPriceChange = parseFloat(changes.entryPriceChange);
+
+    let pnlText = "";
+    if (changes.closedPnl !== undefined) {
+      const pnlEmoji = changes.closedPnl >= 0 ? "🟢" : "🔴";
+      const pnlSign = changes.closedPnl >= 0 ? "+" : "";
+      pnlText = `\n<b>PnL:</b> ${pnlEmoji} ${pnlSign}$${changes.closedPnl.toFixed(
+        4
+      )}`;
+    }
+
+    let actionText = "";
+    if (changes.action) {
+      actionText = `\n<b>Action:</b> ${changes.action}`;
+    }
 
     return `
 📊 <b>POSITION UPDATED</b>
@@ -241,7 +257,7 @@ Please send me the wallet address (0x...) you want to track.
       entryPriceChange > 0
         ? `(+$${entryPriceChange.toFixed(4)})`
         : `(-$${Math.abs(entryPriceChange).toFixed(4)})`
-    }
+    }${pnlText}${actionText}
 
 <i>Position has been modified.</i>
     `.trim();
@@ -253,11 +269,19 @@ Please send me the wallet address (0x...) you want to track.
       coin: string;
       size: string;
       entryPrice: string;
-    }
+    },
+    closedPnl?: number
   ) => {
     const direction = parseFloat(position.size) > 0 ? "LONG" : "SHORT";
     const size = parseFloat(position.size);
     const entryPrice = parseFloat(position.entryPrice);
+
+    let pnlText = "";
+    if (closedPnl !== undefined) {
+      const pnlEmoji = closedPnl >= 0 ? "🟢" : "🔴";
+      const pnlSign = closedPnl >= 0 ? "+" : "";
+      pnlText = `\n<b>PnL:</b> ${pnlEmoji} ${pnlSign}$${closedPnl.toFixed(4)}`;
+    }
 
     return `
 ❌ <b>POSITION CLOSED</b>
@@ -265,22 +289,24 @@ Please send me the wallet address (0x...) you want to track.
 <b>User:</b> <code>${userAddress}</code>
 <b>Position:</b> ${direction} ${position.coin}
 <b>Size:</b> ${size.toFixed(4)}
-<b>Entry:</b> $${entryPrice.toFixed(2)}
+<b>Entry:</b> $${entryPrice.toFixed(2)}${pnlText}
 
-<i>${direction === "LONG" ? "Hopefully not top-ticked 🤞" : "Covered before rekt, nice."}</i>
+<i>${
+      direction === "LONG"
+        ? "Hopefully not top-ticked 🤞"
+        : "Covered before rekt, nice."
+    }</i>
     `.trim();
   },
 
-  priceAlert: (
-    coin: string,
-    changePercent: number,
-    currentPrice: number
-  ) => {
+  priceAlert: (coin: string, changePercent: number, currentPrice: number) => {
     const direction = changePercent > 0 ? "📈 Pump Alert!" : "📉 Dump Alert!";
     return `
 ${direction}
 
-<b>${coin}</b> moved ${changePercent > 0 ? "+" : ""}${changePercent.toFixed(2)}% 
+<b>${coin}</b> moved ${changePercent > 0 ? "+" : ""}${changePercent.toFixed(
+      2
+    )}% 
 Current Price: $${currentPrice.toFixed(2)}
 
 <i>${changePercent > 0 ? "Up only vibes 🚀" : "Brace for impact 💀"}</i>

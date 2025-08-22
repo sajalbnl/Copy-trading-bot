@@ -567,6 +567,8 @@ ${positionsText}${netWorthText}
     changes: {
       sizeChange: string;
       entryPriceChange: string;
+      closedPnl?: number;
+      action?: string;
     }
   ): Promise<boolean> {
     const message = telegramTemplates.positionUpdate(
@@ -580,9 +582,14 @@ ${positionsText}${netWorthText}
   public async sendPositionCloseAlert(
     chatId: string,
     userAddress: string,
-    position: ITelegramPosition
+    position: ITelegramPosition,
+    closedPnl?: number
   ): Promise<boolean> {
-    const message = telegramTemplates.positionClose(userAddress, position);
+    const message = telegramTemplates.positionClose(
+      userAddress,
+      position,
+      closedPnl
+    );
     return this.sendMessage(chatId, message, "HTML");
   }
 

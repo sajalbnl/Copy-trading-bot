@@ -1,5 +1,5 @@
 import { ethers } from "ethers";
-import { IHyperliquidWebData2 } from "../../types";
+import { IHyperliquidUserFills, IHyperliquidWebData2 } from "../../types";
 import { watcher } from "./Watcher";
 
 class HyperliquidConsumer {
@@ -31,6 +31,17 @@ class HyperliquidConsumer {
         message?.spotState?.balances
       );
     }
+  }
+
+  public async handleUserFillsChannel(message: IHyperliquidUserFills) {
+    if (message.isSnapshot) return;
+    console.log(message);
+    if (!message.fills || message.fills.length === 0) return;
+
+    const user = ethers.getAddress(message.user);
+
+    // Process fills to detect position changes
+    await watcher.processUserFills(user, message.fills);
   }
 }
 

@@ -38,6 +38,16 @@ class HyperliquidConnection {
     }
 
     this.subscribeWebData2(address);
+    this.subscribeUserFills(address);
+  }
+
+  public async subscribeUserFills(address: string) {
+    this.ws.send(
+      JSON.stringify({
+        method: "subscribe",
+        subscription: { type: "userFills", user: address },
+      })
+    );
   }
 
   public async subscribeWebData2(address: string) {
@@ -53,6 +63,9 @@ class HyperliquidConnection {
     const message = JSON.parse(data.toString());
     if (message.channel === "webData2") {
       hyperliquidConsumer.handleWebData2Channel(message.data);
+    }
+    if (message.channel === "userFills") {
+      hyperliquidConsumer.handleUserFillsChannel(message.data);
     }
   }
 
