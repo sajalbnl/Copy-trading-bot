@@ -1,0 +1,4 @@
+{
+    "refreshWatcherPositions": "*/30 * * * *",
+    "resubscribeUsers": "*/45 * * * *"
+}

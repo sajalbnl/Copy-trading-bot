@@ -1,0 +1,44 @@
+version: "3.8"
+
+services:
+  bot:
+    build: .
+    container_name: hyperliquid-bot
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=postgres://admin:hypersignal123LFG@db:5432/botdb
+      - TELEGRAM_BOT_TOKEN=8281968021:AAGYqc2Z4SJeYIavZQs4Dcn0O2s9usUoIo8
+      - JWT_SECRET=6150645367566B597033733676397924423F4528482B4D6251655468576D5A71
+      - AES_ENC_KEY=ThWmZq4t7w!z%C*F-JaNdRgUkXn2r5u8
+      - BASE_URL=https://backend.hypersignal.live
+      - PGHOST=db
+      - PGPORT=5432
+      - PGDATABASE=botdb
+      - PGUSER=admin
+      - PGPASSWORD=hypersignal123LFG
+
+    ports:
+      - "3000:3000"
+    depends_on:
+      - db
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  db:
+    image: postgres:15
+    container_name: hyperliquid-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=botdb
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=hypersignal123LFG
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
