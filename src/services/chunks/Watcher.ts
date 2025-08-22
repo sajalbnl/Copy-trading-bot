@@ -1,3 +1,4 @@
+import { ethers } from "ethers";
 import { telegramHelper } from "../../lib";
 import {
   IHyperliquidAssetCtx,
@@ -66,7 +67,7 @@ class Watcher {
   }
 
   public getAccountSummary(user: string): UserAccountSummary | null {
-    return this.userAccountSummaries.get(user) || null;
+    return this.userAccountSummaries.get(ethers.getAddress(user)) || null;
   }
 
   public async updateUserAccountSummary(
@@ -95,6 +96,13 @@ class Watcher {
         : null,
       lastUpdateTime: currentTime,
     });
+  }
+
+  public async refreshUserData(user: string): Promise<void> {
+    // No need to fetch from API - data is already in memory
+    // This method exists for consistency but doesn't need to do anything
+    // The data will be refreshed when the next WebSocket update comes in
+    console.log(`Refresh requested for user: ${user} (data already in memory)`);
   }
 
   public async updateUserPositions(

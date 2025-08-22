@@ -51,6 +51,38 @@ class TelegramHelper {
     }
   }
 
+  public async editMessage(
+    chatId: string,
+    messageId: number,
+    message: string,
+    parseMode: "HTML" | "Markdown" = "HTML",
+    replyMarkup?: any
+  ): Promise<boolean> {
+    if (!this.botToken) {
+      console.warn("Telegram bot token not configured");
+      return false;
+    }
+
+    try {
+      const payload: any = {
+        chat_id: chatId,
+        message_id: messageId,
+        text: message,
+        parse_mode: parseMode,
+        ...(replyMarkup && { reply_markup: replyMarkup }),
+      };
+
+      const response = await axios.post(
+        `${this.baseUrl}/editMessageText`,
+        payload
+      );
+      return response.status === 200;
+    } catch (error) {
+      console.error("Failed to edit Telegram message:", error);
+      return false;
+    }
+  }
+
   public async answerCallbackQuery(
     callbackQueryId: string,
     text?: string
@@ -112,100 +144,40 @@ class TelegramHelper {
     if (data.startsWith("view_positions:")) {
       const address = data.replace("view_positions:", "");
       await this.handleViewPositions(chatId, userId, address);
+    } else if (data.startsWith("refresh_positions:")) {
+      const address = data.replace("refresh_positions:", "");
+      try {
+        // Generate updated message content
+        const { message, replyMarkup } = this.generatePositionsMessage(address);
+
+        // Edit the existing message with updated content
+        await this.editMessage(
+          chatId,
+          callbackQuery.message.message_id,
+          message,
+          "HTML",
+          replyMarkup
+        );
+      } catch (error) {
+        console.error("Error refreshing positions:", error);
+        await this.sendMessage(
+          chatId,
+          "❌ Error refreshing positions. Please try again."
+        );
+      }
     } else if (data.startsWith("back_to_status")) {
       await this.handleStatusCommand(chatId, userId);
     }
   }
 
-  private async handleViewPositions(
-    chatId: string,
-    userId: number,
-    address: string
-  ): Promise<void> {
-    try {
-      const positions = watcher.getPositions(address);
+  private generatePositionsMessage(address: string): {
+    message: string;
+    replyMarkup: any;
+  } {
+    const positions = watcher.getPositions(address);
 
-      if (positions.length === 0) {
-        // Calculate net worth even for users with no positions
-        const accountSummary = watcher.getAccountSummary(address);
-        let netWorthText = "";
-
-        if (accountSummary) {
-          let totalNetWorth = 0;
-
-          // Add perp account value
-          if (accountSummary.perpSummary) {
-            const perpAccountValue = parseFloat(
-              accountSummary.perpSummary.marginSummary.accountValue
-            );
-            totalNetWorth += perpAccountValue;
-          }
-
-          // Add spot account value
-          if (accountSummary.spotSummary) {
-            totalNetWorth += accountSummary.spotSummary.totalValue;
-          }
-
-          if (totalNetWorth > 0) {
-            netWorthText = `\nNet Worth: $${totalNetWorth.toFixed(2)}`;
-          }
-        }
-
-        const message = `
-<b>Positions Overview:</b>
-
-❌ <b>No active positions</b>
-
-This address currently has no open positions.${netWorthText}
-
-<i>Use the button below to go back to your tracking dashboard.</i>
-        `.trim();
-
-        const replyMarkup = {
-          inline_keyboard: [
-            [{ text: "🔙 Back to Dashboard", callback_data: "back_to_status" }],
-          ],
-        };
-
-        await this.sendMessage(chatId, message, "HTML", replyMarkup);
-        return;
-      }
-
-      // Sort positions by value (highest first)
-      const sortedPositions = positions.sort((a, b) => {
-        const valueA = parseFloat(a.position.positionValue);
-        const valueB = parseFloat(b.position.positionValue);
-        return valueB - valueA;
-      });
-
-      let positionsText = "";
-      for (let i = 0; i < sortedPositions.length; i++) {
-        const pos = sortedPositions[i];
-        const size = parseFloat(pos.position.szi);
-        const entryPrice = parseFloat(pos.position.entryPx);
-        const liquidationPrice = parseFloat(pos.position.liquidationPx || "0");
-        const unrealizedPnl = parseFloat(pos.position.unrealizedPnl);
-        const positionValue = parseFloat(pos.position.positionValue);
-        const leverage = pos.position.leverage.value;
-
-        const direction = size > 0 ? "LONG" : "SHORT";
-        const pnlSign = unrealizedPnl >= 0 ? "+" : "";
-
-        // Calculate percentage change
-        const percentageChange =
-          positionValue > 0 ? (unrealizedPnl / positionValue) * 100 : 0;
-
-        positionsText += `
-<b>${i + 1}. ${pos.position.coin} ${direction} (${leverage}x)</b>
-Profit: ${pnlSign}${percentageChange.toFixed(
-          2
-        )}% / ${pnlSign}$${unrealizedPnl.toFixed(4)}
-Value: $${positionValue.toFixed(2)}
-Liq: $${liquidationPrice.toFixed(4)}
-        `;
-      }
-
-      // Calculate net worth
+    if (positions.length === 0) {
+      // Calculate net worth even for users with no positions
       const accountSummary = watcher.getAccountSummary(address);
       let netWorthText = "";
 
@@ -233,17 +205,117 @@ Liq: $${liquidationPrice.toFixed(4)}
       const message = `
 <b>Positions Overview:</b>
 
-${positionsText}${netWorthText}
+❌ <b>No active positions</b>
+
+This address currently has no open positions.${netWorthText}
 
 <i>Use the button below to go back to your tracking dashboard.</i>
       `.trim();
 
       const replyMarkup = {
         inline_keyboard: [
-          [{ text: "🔙 Back to Dashboard", callback_data: "back_to_status" }],
+          [
+            {
+              text: "🔄 Refresh",
+              callback_data: `refresh_positions:${address}`,
+            },
+            { text: "🔙 Back to Dashboard", callback_data: "back_to_status" },
+          ],
         ],
       };
 
+      return { message, replyMarkup };
+    }
+
+    // Sort positions by value (highest first)
+    const sortedPositions = positions.sort((a, b) => {
+      const valueA = parseFloat(a.position.positionValue);
+      const valueB = parseFloat(b.position.positionValue);
+      return valueB - valueA;
+    });
+
+    let positionsText = "";
+    for (let i = 0; i < sortedPositions.length; i++) {
+      const pos = sortedPositions[i];
+      const size = parseFloat(pos.position.szi);
+      const entryPrice = parseFloat(pos.position.entryPx);
+      const liquidationPrice = parseFloat(pos.position.liquidationPx || "0");
+      const unrealizedPnl = parseFloat(pos.position.unrealizedPnl);
+      const positionValue = parseFloat(pos.position.positionValue);
+      const leverage = pos.position.leverage.value;
+
+      const direction = size > 0 ? "LONG" : "SHORT";
+      const pnlSign = unrealizedPnl >= 0 ? "+" : "";
+
+      // Calculate percentage change
+      const percentageChange =
+        positionValue > 0 ? (unrealizedPnl / positionValue) * 100 : 0;
+
+      positionsText += `
+<b>${i + 1}. ${pos.position.coin} ${direction} (${leverage}x)</b>
+Profit: ${pnlSign}${percentageChange.toFixed(
+        2
+      )}% / ${pnlSign}$${unrealizedPnl.toFixed(4)}
+Value: $${positionValue.toFixed(2)}
+Liq: $${liquidationPrice.toFixed(4)}
+      `;
+    }
+
+    // Calculate net worth
+    const accountSummary = watcher.getAccountSummary(address);
+    let netWorthText = "";
+
+    if (accountSummary) {
+      let totalNetWorth = 0;
+
+      // Add perp account value
+      if (accountSummary.perpSummary) {
+        const perpAccountValue = parseFloat(
+          accountSummary.perpSummary.marginSummary.accountValue
+        );
+        totalNetWorth += perpAccountValue;
+      }
+
+      // Add spot account value
+      if (accountSummary.spotSummary) {
+        totalNetWorth += accountSummary.spotSummary.totalValue;
+      }
+
+      if (totalNetWorth > 0) {
+        netWorthText = `\nNet Worth: $${totalNetWorth.toFixed(2)}`;
+      }
+    }
+
+    const message = `
+<b>Positions Overview:</b>
+
+${positionsText}${netWorthText}
+
+<i>Use the button below to go back to your tracking dashboard.</i>
+    `.trim();
+
+    const replyMarkup = {
+      inline_keyboard: [
+        [
+          {
+            text: "🔄 Refresh",
+            callback_data: `refresh_positions:${address}`,
+          },
+          { text: "🔙 Back to Dashboard", callback_data: "back_to_status" },
+        ],
+      ],
+    };
+
+    return { message, replyMarkup };
+  }
+
+  private async handleViewPositions(
+    chatId: string,
+    userId: number,
+    address: string
+  ): Promise<void> {
+    try {
+      const { message, replyMarkup } = this.generatePositionsMessage(address);
       await this.sendMessage(chatId, message, "HTML", replyMarkup);
     } catch (error) {
       console.error("Error handling view positions:", error);
