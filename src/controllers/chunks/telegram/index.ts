@@ -1,1 +1,5 @@
-export { getWebhookInfo, handleTelegramWebhook, setWebhook } from "../telegram";
+export {
+  getWebhookInfo,
+  handleTelegramWebhook,
+  setWebhook,
+} from "./chunks/telegram";
