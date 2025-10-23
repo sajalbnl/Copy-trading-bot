@@ -1,5 +1,6 @@
 import axios from "axios";
 import chalk from "chalk";
+import { Wallet } from "ethers";
 import WebSocket from "ws";
 import config from "../../config";
 import { hyperliquidConsumer } from "../../services";
@@ -81,6 +82,39 @@ class HyperliquidConnection {
       user: address,
     });
     return res.data;
+  }
+
+  public async placeTrade(
+    wallet: Wallet,
+    coin: string,
+    size: string,
+    price: string,
+    isLong: boolean
+  ) {
+    const order = {
+      coin,
+      size,
+      price,
+      side: isLong ? "B" : "S",
+      timestamp: Date.now(),
+    };
+
+    const signature = await this.signOrder(wallet, order);
+
+    const response = await axios.post(`${config.hyperliquid.apiUrl}/order`, {
+      order,
+      signature,
+      address: wallet.address,
+    });
+
+    return response.data;
+  }
+
+  private async signOrder(wallet: Wallet, order: any) {
+    // Implementation of order signing logic according to HyperLiquid's requirements
+    // This is a placeholder - you'll need to implement the actual signing logic
+    const orderHash = ""; // Calculate order hash according to HyperLiquid specs
+    return wallet.signMessage(orderHash);
   }
 }
 

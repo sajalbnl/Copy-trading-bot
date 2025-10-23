@@ -8,6 +8,7 @@ import {
   IHyperliquidPerpAccountSummary,
   IHyperliquidSpotStateBalance,
 } from "../../types";
+import { copyTradingService } from "./CopyTradingService";
 import { telegramSubscriptionService } from "./TelegramSubscriptionService";
 
 interface UserAccountSummary {
@@ -33,6 +34,7 @@ class Watcher {
     this.userAccountSummaries = new Map<string, UserAccountSummary>();
     this.warnedPositions = new Set<string>();
     this.lastUpdateTime = 0;
+    await copyTradingService.init();
   }
 
   public async updateAssetCtxs(
@@ -144,6 +146,10 @@ class Watcher {
       const price = parseFloat(fill.px);
       const closedPnl = parseFloat(fill.closedPnl);
 
+      // Get current position for copy trading
+      const positions = this.userToPositions.get(user) || [];
+      const position = positions.find((p) => p.position.coin === coin);
+
       console.log(`Processing fill for ${user} - ${coin}:`);
       console.log(`  Action: ${fill.dir}`);
       console.log(`  Side: ${fill.side}`);
@@ -161,10 +167,22 @@ class Watcher {
       switch (fill.dir) {
         case "Open Long":
           await this.onPositionOpen(user, positionData);
+          if (position)
+            await copyTradingService.handleLeaderPositionChange(
+              user,
+              position,
+              fill
+            );
           break;
         case "Open Short":
           positionData.size = (parseFloat(positionData.size) * -1).toString();
           await this.onPositionOpen(user, positionData);
+          if (position)
+            await copyTradingService.handleLeaderPositionChange(
+              user,
+              position,
+              fill
+            );
           break;
 
         case "Close Long":

@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { telegramHelper } from "../../lib";
+import { telegramHelper } from "../../../../lib";
 
 export const handleTelegramWebhook = async (
   req: Request,
